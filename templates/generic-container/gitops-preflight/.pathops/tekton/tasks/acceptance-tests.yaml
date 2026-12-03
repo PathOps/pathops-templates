@@ -1,0 +1,67 @@
+# acceptance-tests: run this repository's Preflight acceptance tests
+# (.pathops/tests, Playwright with headless Chromium) against the deployed
+# Application at its public HTTPS address (PathOps VALIDATE, Decision 0072).
+# Edit freely: it is yours.
+#
+#   checkout  this repository at exactly gitops-revision (the reconciled
+#             commit), over SSH with its read-only deploy key
+#   test      npm ci (the exact versions of package-lock.json; no install
+#             scripts, no browser download: the image has Chromium) and
+#             playwright test; its exit status is the Validation's
+#
+# The tests reach the Application through its real public Route (TLS
+# verified), as its users do. Chromium runs without its own sandbox: the Pod
+# is the isolation (Pod Security restricted, non-root, no capabilities, no
+# Kubernetes credential); the Cell is not weakened to run a browser.
+apiVersion: tekton.dev/v1
+kind: Task
+metadata: {name: acceptance-tests}
+spec:
+  params:
+    - {name: gitops-revision, type: string, description: the full commit SHA to test}
+    - {name: gitops-ssh-url, type: string, description: "the repository's SSH URL"}
+  workspaces:
+    - {name: gitops-reader, readOnly: true, mountPath: /pathops/gitops-reader}
+  volumes:
+    - {name: work, emptyDir: {sizeLimit: 1Gi}}
+    - {name: shm, emptyDir: {medium: Memory, sizeLimit: 256Mi}}
+  steps:
+    - name: checkout
+      image: docker.io/alpine/git:2.49.1@sha256:c0280cf9572316299b08544065d3bf35db65043d5e3963982ec50647d2746e26
+      # group 65532 = the Pod fsGroup: the deploy key is readable, and the
+      # checkout is writable by the test step (umask 002)
+      securityContext: {runAsNonRoot: true, runAsUser: 65534, runAsGroup: 65532, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}, seccompProfile: {type: RuntimeDefault}}
+      computeResources: {requests: {cpu: 50m, memory: 64Mi}, limits: {memory: 256Mi}}
+      env: [{name: HOME, value: /tmp}]
+      volumeMounts: [{name: work, mountPath: /work}]
+      script: |
+        #!/bin/sh
+        set -eu
+        umask 002
+        rev="$(params.gitops-revision)"
+        printf '%s' "$rev" | grep -Eqx '[0-9a-f]{40}' || { echo "not a full commit SHA: $rev"; exit 1; }
+        install -m 0600 /pathops/gitops-reader/ssh-privatekey /tmp/git-identity
+        export GIT_SSH_COMMAND="ssh -i /tmp/git-identity -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/pathops/gitops-reader/known_hosts"
+        git clone --quiet --no-checkout "$(params.gitops-ssh-url)" /work/repo
+        git -C /work/repo -c advice.detachedHead=false checkout --quiet "$rev"
+        rm -f /tmp/git-identity
+        echo "gitops $(git -C /work/repo rev-parse HEAD)"
+    - name: test
+      image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
+      # pwuser (the image's non-root user); the Pod fsGroup is a supplementary group
+      securityContext: {runAsNonRoot: true, runAsUser: 1001, runAsGroup: 1001, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}, seccompProfile: {type: RuntimeDefault}}
+      computeResources: {requests: {cpu: 500m, memory: 512Mi}, limits: {memory: 1536Mi}}
+      env:
+        - {name: HOME, value: /work/home}
+        - {name: CI, value: "1"}
+        - {name: PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD, value: "1"}
+      volumeMounts:
+        - {name: work, mountPath: /work}
+        - {name: shm, mountPath: /dev/shm}
+      script: |
+        #!/bin/sh
+        set -eu
+        mkdir -p "$HOME"
+        cd /work/repo/.pathops/tests
+        npm ci --ignore-scripts --no-audit --no-fund
+        npx playwright test

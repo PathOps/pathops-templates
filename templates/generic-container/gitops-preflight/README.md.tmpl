@@ -5,9 +5,15 @@ that validate it. This repository is yours and may differ from production (for
 example a database inside the cluster here and a managed one in production).
 
 ```text
-kustomization.yaml, deployment.yaml, service.yaml   the desired state
-.pathops/tekton/                                    the update-preflight-gitops Pipeline and Task PathOps
-                                                    runs after each build: they set the build's exact image
+kustomization.yaml, deployment.yaml, service.yaml,  the desired state
+ingress.yaml
+.pathops/tekton/                                    the Pipelines and Tasks PathOps runs: update-preflight-gitops
+                                                    (sets a build's exact image) and validate-preflight (the
+                                                    acceptance tests, after each reconciliation)
 .pathops/deploy/                                    how it is deployed
-.pathops/tests/                                     environment tests, run against the deployed preflight
+.pathops/tests/                                     the acceptance tests, run against the deployed preflight
+                                                    at https://{{ route.preflight.host }}/
 ```
+
+A push here deploys nothing by itself: `pathops -a {{ app.name }} reconcile preflight`
+applies this repository's current commit and validates it.

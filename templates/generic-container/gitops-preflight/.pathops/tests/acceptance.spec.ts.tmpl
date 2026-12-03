@@ -1,0 +1,13 @@
+// The Preflight acceptance test: the Application, at its public HTTPS address
+// (its default Route), shows the page it was created with. Change it, or add
+// tests, as the Application changes: it is the contract every Preflight
+// Deployment must pass.
+import { test, expect } from '@playwright/test';
+
+test('application displays the expected content', async ({ page }) => {
+  await page.goto('https://{{ route.preflight.host }}/');
+  await expect(page.getByText(
+    'Created by PathOps from the generic-container Golden Path.',
+    { exact: true }
+  )).toBeVisible();
+});

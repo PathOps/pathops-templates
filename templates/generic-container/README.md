@@ -14,11 +14,13 @@ repositories:
 ```
 
 The source repository owns `.pathops/build/` and `.pathops/tekton/` (the
-build-and-push Pipeline and its build-image Task, run by PathOps on every push
-to `main`); preflight owns its GitOps desired
+build-and-push Pipeline and its build-image Task, run by PathOps for each
+explicit `pathops -a <app> deliver`); preflight owns its GitOps desired
 state plus `.pathops/tekton/` (the update-preflight-gitops Pipeline and Task,
-run by PathOps after each successful build to set the build's exact image),
-`.pathops/deploy/` and `.pathops/tests/`; production owns its desired state
+run by PathOps after each successful build to set the build's exact image, and
+the validate-preflight Pipeline and acceptance-tests Task, run after each
+Preflight reconciliation), `.pathops/deploy/` and `.pathops/tests/` (the
+Playwright acceptance tests of the default Route); production owns its desired state
 plus `.pathops/deploy/` and `.pathops/smoke/`.
 
 Preflight starts Flux-safe: its Kustomization deploys only the Service until

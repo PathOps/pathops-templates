@@ -1,0 +1,55 @@
+# The Preflight Validation of this repository (PathOps VALIDATE, Decision 0072).
+#
+# After Flux reconciled a commit of this repository (a deliver or a reconcile
+# preflight Delivery), PathOps starts this Pipeline through the Application's
+# Preflight validation EventListener, in <app>-preflight-validation. Tekton
+# Remote Resolution loads this file from this repository at exactly the
+# reconciled commit (gitops-revision), and this Pipeline resolves its Tasks
+# at that same commit: the tests that run are always the ones of the desired
+# state they validate. They are ordinary files of this repository: edit them
+# freely.
+#
+# The Validation passes when this PipelineRun succeeds and fails when it
+# fails: PathOps reads nothing else (no test reports, no counters). Add
+# Tasks (in parallel or in sequence), change their images, tests and
+# dependencies, or replace Playwright entirely, by committing here; the next
+# Delivery runs the new definition. A Task is referenced like the one below
+# (the git resolver, this repository, the revision gitops-revision, a path
+# under .pathops/tekton/, the token gitops-resolution-secret) or written
+# inline (taskSpec); the Cell refuses any other resolution.
+#
+# Every Task runs as the Application's validation ServiceAccount: no
+# Kubernetes API token, no Git write or registry credential. The workspace
+# gitops-reader is this repository's read-only deploy key (checkout).
+apiVersion: tekton.dev/v1
+kind: Pipeline
+metadata: {name: validate-preflight}
+spec:
+  params:
+    - {name: gitops-revision, type: string, description: "the full commit SHA of this repository that Flux reconciled (the definitions' too)"}
+    - {name: gitops-server-url, type: string, description: "the Cell Forgejo (Remote Resolution of the Tasks)"}
+    - {name: gitops-org, type: string, description: the repository owner}
+    - {name: gitops-repository, type: string, description: the repository name}
+    - {name: gitops-resolution-secret, type: string, description: "the Secret with the read token of Remote Resolution"}
+    - {name: gitops-ssh-url, type: string, description: "the repository's SSH URL (checkout)"}
+    - {name: deployment-id, type: string, description: the PathOps Deployment this Validation belongs to}
+  workspaces:
+    - {name: gitops-reader, description: "this repository's read-only deploy key (ssh-privatekey) and known_hosts"}
+  tasks:
+    - name: acceptance-tests
+      taskRef:
+        resolver: git
+        params:
+          - {name: scmType, value: gitea}
+          - {name: serverURL, value: $(params.gitops-server-url)}
+          - {name: org, value: $(params.gitops-org)}
+          - {name: repo, value: $(params.gitops-repository)}
+          - {name: revision, value: $(params.gitops-revision)}
+          - {name: pathInRepo, value: .pathops/tekton/tasks/acceptance-tests.yaml}
+          - {name: token, value: $(params.gitops-resolution-secret)}
+          - {name: tokenKey, value: token}
+      params:
+        - {name: gitops-revision, value: $(params.gitops-revision)}
+        - {name: gitops-ssh-url, value: $(params.gitops-ssh-url)}
+      workspaces:
+        - {name: gitops-reader, workspace: gitops-reader}

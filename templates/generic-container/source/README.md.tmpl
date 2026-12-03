@@ -19,9 +19,11 @@ docker build -f .pathops/build/Dockerfile -t {{ app.name }}:local .
 docker run --rm -p 8080:8080 {{ app.name }}:local   # http://localhost:8080
 ```
 
-Every push to `main` builds and pushes the image in the PathOps Cell: Tekton
-runs `.pathops/tekton/pipelines/build-and-push.yaml`, at the pushed commit,
-and tags the image with the commit's first 12 characters.
+`pathops -a {{ app.name }} deliver` builds `main` and deploys it to Preflight
+(a push alone starts nothing): Tekton runs
+`.pathops/tekton/pipelines/build-and-push.yaml` at `main`'s exact commit and
+tags the image with the commit's first 12 characters; the image is then
+deployed to Preflight and validated by its acceptance tests.
 
 The deployed environments live in two other repositories, each with its own
 desired state and checks: `{{ app.name }}-gitops-preflight` and

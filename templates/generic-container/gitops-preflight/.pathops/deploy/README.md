@@ -1,17 +1,32 @@
 # .pathops/deploy
 
 How the preflight environment is deployed from this repository (PathOps
-Decision 0064). These are ordinary files of this repository: edit them freely.
+Decisions 0064, 0070, 0071 and 0072). These are ordinary files of this
+repository: edit them freely.
+
+Nothing is deployed by a push alone: a Delivery is an explicit request.
 
 ```text
-push to the source repository
-  -> PathOps builds the image <registry>/apps/<id>:<revision>@<digest>
+pathops -a <app> deliver
+  -> PathOps builds the source repository's main into the image
+     <registry>/apps/<id>:<revision>@<digest>
   -> PathOps runs .pathops/tekton/pipelines/update-preflight-gitops.yaml
      (resolved from this repository at its current exact commit): its Task
-     writes that image into this repository and pushes one commit
-  -> Flux applies the Kustomization at the repository root to the namespace
-     <app>-preflight, at exactly that commit
+     writes that image into this repository and pushes one commit G
+  -> PathOps selects exactly G for Flux, which applies the Kustomization at
+     the repository root to the namespace <app>-preflight
+  -> PathOps runs .pathops/tekton/pipelines/validate-preflight.yaml
+     (resolved at G): the acceptance tests of .pathops/tests
+
+pathops -a <app> reconcile preflight
+  -> PathOps selects this repository's current main for Flux (no build, no
+     commit), and validates it the same way
 ```
+
+Flux applies only the commit PathOps selected for the latest Delivery: a push
+of yours to this repository is applied by the next `reconcile preflight` (or
+`deliver`), never on its own. A Delivery fails when its Validation fails; the
+commit Flux applied stays applied (nothing is rolled back).
 
 `ingress.yaml` exposes the Application at its default Route's Preflight
 hostname (Decision 0067), e.g. `<route>-preflight-<cell>.<domain>`: PathOps
@@ -39,6 +54,4 @@ other image and file stays as you wrote it. The update checks it by rendering
 the desired state; it is a consistency check, not a security boundary (the
 Cell's admission protects the runtime). Flux applies the whole repository and
 the Deployment waits for all of it: a workload of yours that does not become
-ready fails the next Deployment too. A push of yours to this repository is
-applied by Flux on its own (it polls `main`), with no Delivery or Deployment
-in PathOps.
+ready fails the Delivery too.

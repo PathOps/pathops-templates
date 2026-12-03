@@ -1,0 +1,11 @@
+{
+  "name": "preflight-acceptance-tests",
+  "private": true,
+  "description": "Preflight acceptance tests: run against the deployed environment through its public URL",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1"
+  }
+}
